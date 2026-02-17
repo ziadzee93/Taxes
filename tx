@@ -1,0 +1,74 @@
+import streamlit as st
+import pandas as pd
+
+# Page Config
+st.set_page_config(page_title="Belgium Tax Pro 2026", page_icon="🇧🇪")
+
+st.title("🇧🇪 Belgium Tax & Optimization Tool")
+st.markdown("Calculate your 2026 taxes (Income Year 2025) and discover optimization tips.")
+
+# --- SIDEBAR INPUTS ---
+with st.sidebar:
+    st.header("Your Details")
+    gross_annual = st.number_input("Gross Annual Salary (€)", min_value=0, value=45000, step=1000)
+    
+    st.subheader("Family Situation")
+    is_married = st.checkbox("Married / Legal Cohabitation")
+    kids = st.slider("Number of Dependent Children", 0, 10, 0)
+    
+    st.subheader("Optimization")
+    pension_savings = st.slider("Annual Pension Savings (€)", 0, 1350, 0)
+
+# --- TAX LOGIC ---
+def calculate_taxes(income, married, children, pension):
+    # Brackets for 2026 (Income 2025)
+    brackets = [(16320, 0.25), (28800, 0.40), (49840, 0.45), (float('inf'), 0.50)]
+    
+    # Progressive Calculation
+    remaining = income
+    gross_tax = 0
+    prev_limit = 0
+    for limit, rate in brackets:
+        if remaining > 0:
+            taxable = min(remaining, limit - prev_limit)
+            gross_tax += taxable * rate
+            remaining -= taxable
+            prev_limit = limit
+
+    # Tax-Free Allowance (€10,910 base)
+    allowance = 10910
+    child_bonuses = [0, 1980, 5110, 11440, 18510]
+    allowance += child_bonuses[min(children, 4)]
+    if children > 4: allowance += (children - 4) * 7070
+    
+    tax_credit = allowance * 0.25
+    pension_credit = pension * (0.30 if pension <= 1050 else 0.25)
+    
+    final_federal = max(0, gross_tax - tax_credit - pension_credit)
+    communal = final_federal * 0.07 # Average 7%
+    return final_federal, communal
+
+fed_tax, mun_tax = calculate_taxes(gross_annual, is_married, kids, pension_savings)
+total_tax = fed_tax + mun_tax
+net_income = gross_annual - total_tax
+
+# --- DASHBOARD ---
+col1, col2, col3 = st.columns(3)
+col1.metric("Total Tax", f"€{total_tax:,.0f}")
+col2.metric("Net Annual", f"€{net_income:,.0f}")
+col3.metric("Monthly Net", f"€{net_income/12:,.0f}")
+
+# Visual Breakdown
+st.subheader("Where is your money going?")
+chart_data = pd.DataFrame({
+    "Category": ["Net Income", "Federal Tax", "Municipal Tax"],
+    "Amount": [net_income, fed_tax, mun_tax]
+})
+st.bar_chart(data=chart_data, x="Category", y="Amount")
+
+# Optimization Tips
+with st.expander("🚀 Optimization Tips for You"):
+    if pension_savings < 1050:
+        st.info(f"Increase Pension Savings to €1,050 to gain a 30% tax reduction (Save approx €{1050 * 0.30:,.0f} in taxes).")
+    if kids > 0:
+        st.success("Your tax-free allowance has been automatically increased for your children.")
